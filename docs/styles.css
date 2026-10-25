@@ -300,6 +300,11 @@ input[type=range].vol::-webkit-slider-thumb {
   -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); cursor: pointer;
 }
 input[type=range].vol::-moz-range-thumb { width: 20px; height: 20px; border: none; border-radius: 50%; background: var(--accent); }
+.sound-row { display: flex; align-items: center; gap: 12px; margin-top: 18px; padding: 0 4px; }
+.sound-row .field-label { margin: 0; }
+.seg { flex: 1; display: flex; background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 3px; gap: 3px; }
+.seg button { flex: 1; border: none; background: none; color: var(--text2); font-size: 13px; font-weight: 600; padding: 8px 4px; border-radius: 6px; cursor: pointer; }
+.seg button.active { background: var(--accent); color: var(--bg); }
 .vol-note { font-size: 11px; color: var(--text3); text-align: center; margin-top: 10px; }
 
 .np-debug { margin-top: 16px; text-align: center; font-size: 11px; color: var(--text3); line-height: 1.6; }

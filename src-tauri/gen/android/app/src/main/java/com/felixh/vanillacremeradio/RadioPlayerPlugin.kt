@@ -31,6 +31,11 @@ class PlayArgs {
 }
 
 @InvokeArg
+class SoundArgs {
+  var level: Int = 2
+}
+
+@InvokeArg
 class VolumeArgs {
   var volume: Float = 1f
 }
@@ -152,6 +157,15 @@ class RadioPlayerPlugin(private val activity: Activity) : Plugin(activity) {
     val args = invoke.parseArgs(VolumeArgs::class.java)
     activity.runOnUiThread {
       controller?.setVolume(args.volume)
+      invoke.resolve()
+    }
+  }
+
+  @Command
+  fun setSound(invoke: Invoke) {
+    val args = invoke.parseArgs(SoundArgs::class.java)
+    activity.runOnUiThread {
+      PlaybackService.setSoundLevel(args.level.coerceIn(0, 2))
       invoke.resolve()
     }
   }

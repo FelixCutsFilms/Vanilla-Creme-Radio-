@@ -26,8 +26,20 @@ import com.google.common.util.concurrent.ListenableFuture
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
   private var mediaSession: MediaSession? = null
+  private val enhancer = SoundEnhancer()
+  private var audioSessionId = C.AUDIO_SESSION_ID_UNSET
 
   companion object {
+    /** Klangstufe: 0 = aus, 1 = natürlich, 2 = kräftig. */
+    @Volatile var soundLevel: Int = 2
+    /** Laufende Instanz, damit die App die Klangstufe live ändern kann. */
+    @Volatile var instance: PlaybackService? = null
+
+    fun setSoundLevel(level: Int) {
+      soundLevel = level
+      instance?.applySound()
+    }
+
     /** Aktueller Songtitel aus den ICY-Metadaten des Streams. */
     @Volatile var icyTitle: String = ""
     /** Letzter Wiedergabefehler (leer, wenn alles läuft). */
@@ -70,6 +82,11 @@ class PlaybackService : MediaSessionService() {
         lastError = error.errorCodeName
       }
 
+      override fun onAudioSessionIdChanged(audioSessionId: Int) {
+        this@PlaybackService.audioSessionId = audioSessionId
+        applySound()
+      }
+
       override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
         icyTitle = ""
         lastError = ""
@@ -93,11 +110,21 @@ class PlaybackService : MediaSessionService() {
         }
       })
       .build()
+
+    instance = this
+    audioSessionId = player.audioSessionId
+    applySound()
+  }
+
+  fun applySound() {
+    enhancer.apply(audioSessionId, soundLevel)
   }
 
   override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
 
   override fun onDestroy() {
+    instance = null
+    enhancer.release()
     mediaSession?.run {
       player.release()
       release()

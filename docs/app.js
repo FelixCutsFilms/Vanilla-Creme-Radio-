@@ -850,7 +850,7 @@ function renderDiscoverList(results) {
       <div class="station-dot"></div>
       <div class="station-info">
         <div class="station-name">${esc(r.name)}</div>
-        <div class="station-sub">${esc(r.country || '')}${r.country && genreLabel ? ' · ' : ''}${esc(genreLabel)}</div>
+        <div class="station-sub">${esc([r.country, genreLabel, r.bitrate ? r.bitrate + ' kbps' : ''].filter(Boolean).join(' · '))}</div>
       </div>
       <button class="row-action add" title="Zu meinen Sendern" aria-label="Hinzufügen">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
@@ -1008,7 +1008,7 @@ if ('serviceWorker' in navigator && !TAURI) {
 }
 
 /* ── Init ── */
-const APP_VERSION = '12';
+const APP_VERSION = '13';
 $('app-version').textContent = 'Version ' + APP_VERSION;
 loadData();
 renderGenreBar();
@@ -1016,6 +1016,22 @@ renderMyList();
 if (!NATIVE) setupMediaSession();
 // Läuft der native Player noch aus einer früheren Sitzung, Zustand übernehmen.
 if (NATIVE) startNativePoll();
+
+/* ── Klangverbesserung (nur nativer Android-Player) ── */
+function loadSoundLevel() {
+  try { const v = parseInt(localStorage.getItem('sound_level')); return isNaN(v) ? 2 : v; } catch (e) { return 2; }
+}
+function setSoundLevel(level) {
+  try { localStorage.setItem('sound_level', String(level)); } catch (e) {}
+  document.querySelectorAll('#sound-seg button').forEach(b => b.classList.toggle('active', parseInt(b.dataset.level) === level));
+  if (NATIVE) nativeCall('setSound', { level }).catch(() => {});
+}
+if (NATIVE) {
+  $('sound-row').style.display = '';
+  document.querySelectorAll('#sound-seg button').forEach(b =>
+    b.addEventListener('click', () => setSoundLevel(parseInt(b.dataset.level))));
+  setSoundLevel(loadSoundLevel());
+}
 renderGenreChips();
 updateCountryList().then(searchStations);
 applyVolume();
