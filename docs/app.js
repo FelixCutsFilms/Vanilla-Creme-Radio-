@@ -195,6 +195,7 @@ const npSheetStatus= $('np-sheet-status');
 const nowBar       = $('now-bar');
 
 function setStatus(cls, text) {
+  zappOnStatus(cls);
   npStatus.className = 'np-status ' + cls;
   npStatus.textContent = text;
   npSheetStatus.className = 'np-sheet-status ' + cls;
@@ -207,6 +208,7 @@ function setNowPlaying(name, genre) {
   npSheetGenre.textContent = genre || '';
   nowBar.classList.toggle('on', !!name);
   updateMediaMetadata(name, genre);
+  onStationChanged();
 }
 
 const PLAY_SVG  = '<polygon points="4,2 14,8 4,14"/>';
@@ -394,6 +396,8 @@ function stopOther(keep) {
 
 function selectStation(i) {
   if (i < 0 || i >= stations.length) return;
+  cancelZapp();
+  currentMeta = null;
   isDjMode = false; currentDjIsLive = false;
   stopOther(audio);
   currentIdx = i;
@@ -408,7 +412,9 @@ function selectStation(i) {
   renderMyList();
 }
 
-function playExternal(name, url, tag, allUrls) {
+function playExternal(name, url, tag, allUrls, meta) {
+  cancelZapp();
+  currentMeta = meta || null;
   isDjMode = false; currentDjIsLive = false;
   stopOther(audio);
   currentIdx = -1;
@@ -422,6 +428,8 @@ function playExternal(name, url, tag, allUrls) {
 }
 
 function playDj(name, url, genre, isLive) {
+  cancelZapp();
+  currentMeta = null;
   isDjMode = true; currentDjIsLive = isLive;
   stopOther(audioDj);
   currentIdx = -1;
@@ -435,6 +443,8 @@ function playDj(name, url, genre, isLive) {
 }
 
 function stopPlayback() {
+  zappPending = false;
+  clearTimeout(zappTimer);
   stopMetaPoll();
   if (NATIVE) {
     nativeWantPlay = false;
@@ -481,8 +491,8 @@ function togglePlay() {
   if (currentIdx === -1 && !playing && !currentUrl && stations.length > 0) { selectStation(0); return; }
   if (playing) stopPlayback(); else startPlayback();
 }
-function nextStation() { if (stations.length) selectStation((Math.max(currentIdx, 0) + 1) % stations.length); }
-function prevStation() { if (stations.length) selectStation((currentIdx - 1 + stations.length) % stations.length); }
+function nextStation() { if (zappMode) zappNext(); else if (stations.length) selectStation((Math.max(currentIdx, 0) + 1) % stations.length); }
+function prevStation() { if (zappMode) zappPrev(); else if (stations.length) selectStation((currentIdx - 1 + stations.length) % stations.length); }
 
 /* Audio-Element Events */
 function wireAudioEvents(el, isDj) {
@@ -557,6 +567,7 @@ $('genre-filter').addEventListener('change', e => { activeGenre = e.target.value
 
 /* ── My Stations List ── */
 function renderMyList() {
+  updateHeart();
   const list = $('station-list');
   const filtered = stations.map((s, i) => ({ ...s, idx: i }))
     .filter(s => activeGenre === 'all' || s.genre === activeGenre);
@@ -732,7 +743,7 @@ $('edit-delete').addEventListener('click', () => {
 });
 
 /* ── Now Playing Sheet öffnen ── */
-nowBar.addEventListener('click', () => openSheet(nowSheet));
+nowBar.addEventListener('click', openNowSheet);
 
 /* ============================================================
    ENTDECKEN
@@ -792,6 +803,7 @@ const DJ_GENRES = [
 ];
 
 let activeDiscoverTag = '';
+let discoverMode = 'pop';   // pop = beliebt, trend = im Aufwind, gem = Geheimtipps
 
 function populateDjGenres() {
   const sel = $('f-djgenre');
@@ -813,6 +825,7 @@ function renderGenreChips() {
       $('f-country').style.display = isDj ? 'none' : '';
       $('f-djgenre').style.display = isDj ? '' : 'none';
       $('dj-hint').style.display = isDj ? 'block' : 'none';
+      $('discover-mode').style.display = isDj ? 'none' : '';
       $('f-network').placeholder = isDj ? 'DJ suchen…' : 'Sender / Netzwerk suchen…';
       if (isDj) populateDjGenres(); else updateCountryList();
       searchStations();
@@ -856,7 +869,9 @@ async function updateCountryList() {
   } catch (e) {}
 }
 
+let discoverRun = 0;
 async function searchStations() {
+  const run = ++discoverRun;
   const btn = $('search-btn');
   const network = $('f-network').value.trim();
   const statusD = $('discover-status');
@@ -874,7 +889,11 @@ async function searchStations() {
 
   const country = $('f-country').value;
   const isTop = activeDiscoverTag === '__top__';
-  const params = new URLSearchParams({ hidebroken: 'true', order: 'votes', reverse: 'true', limit: '80' });
+  // Bei der Suche nach einem Namen alle Treffer zeigen, nicht nur aufstrebende o. Ä.
+  const mode = network ? 'pop' : discoverMode;
+  const params = new URLSearchParams({ hidebroken: 'true', order: 'votes', reverse: 'true', limit: '120' });
+  if (mode === 'trend') { params.set('order', 'clicktrend'); params.set('limit', '300'); }
+  if (mode === 'gem')   { params.set('bitrateMin', '128');   params.set('limit', '500'); }
   // Nur Sender, die über HTTPS senden — alles andere blockiert der Browser.
   if (PAGE_IS_HTTPS) params.set('is_https', 'true');
   if (country) params.set('countrycode', country);
@@ -882,64 +901,30 @@ async function searchStations() {
   if (network) params.set('name', network);
 
   try {
-    const results = await radioApi(`stations/search?${params}`);
+    const found = await radioApi(`stations/search?${params}`);
+    if (run !== discoverRun) return;   // inzwischen anders gefiltert
+    const results = network ? found : rankStations(found, mode);
     btn.disabled = false; btn.textContent = 'Suchen';
-    renderDiscoverList(results);
+    renderDiscoverList(results, mode);
     statusD.textContent = results.length ? `${results.length} Sender` : 'Keine Sender gefunden';
   } catch (e) {
+    if (run !== discoverRun) return;
     btn.disabled = false; btn.textContent = 'Suchen';
     list.innerHTML = '<div class="empty-msg">Verbindungsfehler.<br>Bitte Internetverbindung prüfen und erneut versuchen.</div>';
   }
 }
 
-function renderDiscoverList(results) {
+function renderDiscoverList(results, mode) {
   const list = $('discover-list');
   list.innerHTML = '';
   if (!results.length) { list.innerHTML = '<div class="empty-msg">Keine Sender gefunden</div>'; return; }
-
+  // Bei „Alle"/„Top" das passendste Genre des Senders statt des Chip-Namens zeigen.
+  const chipLabel = activeDiscoverTag && activeDiscoverTag !== '__top__'
+    ? GENRES.find(g => g.tag === activeDiscoverTag)?.label : '';
   results.forEach(r => {
-    if (!r.url_resolved && !r.url) return;
-    // url_resolved ist die echte Stream-Adresse; url ist oft nur eine Playlist (.pls/.m3u).
-    const rawUrls = [r.url_resolved, r.url].filter(Boolean);
-    const url = rawUrls.find(u => !isPlaylist(u)) || rawUrls[0];
-    // Bei „Alle"/„Top" kein Chip-Label anzeigen, sondern das erste Tag des Senders.
-    const chipLabel = activeDiscoverTag && activeDiscoverTag !== '__top__'
-      ? GENRES.find(g => g.tag === activeDiscoverTag)?.label : '';
-    const genreLabel = chipLabel || (r.tags ? r.tags.split(',')[0].trim() : '');
-    const isActive = currentStreamUrl === url;
-
-    const div = document.createElement('div');
-    div.className = 'station' + (isActive ? ' active' : '');
-    div.innerHTML = `
-      <div class="station-dot"></div>
-      <div class="station-info">
-        <div class="station-name">${esc(r.name)}</div>
-        <div class="station-sub">${esc([r.country, genreLabel, r.bitrate ? r.bitrate + ' kbps' : ''].filter(Boolean).join(' · '))}</div>
-      </div>
-      <button class="row-action add" title="Zu meinen Sendern" aria-label="Hinzufügen">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-      </button>`;
-    div.addEventListener('click', e => {
-      if (e.target.closest('.row-action')) return;
-      playExternal(r.name, url, genreLabel, rawUrls);
-      document.querySelectorAll('#discover-list .station').forEach(el => el.classList.remove('active'));
-      div.classList.add('active');
-    });
-    div.querySelector('.add').addEventListener('click', e => {
-      e.stopPropagation();
-      if (!stations.some(s => s.url === url)) {
-        if (genreLabel && !genres.includes(genreLabel)) genres.push(genreLabel);
-        stations.push({ name: r.name, url, genre: genreLabel });
-        saveData(); renderGenreBar(); renderMyList();
-        toast('Zu „Meine Sender" hinzugefügt');
-      } else {
-        toast('Schon in deiner Liste');
-      }
-      const b = div.querySelector('.add');
-      b.classList.add('added');
-      b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
-    });
-    list.appendChild(div);
+    if (!stationUrls(r).url) return;
+    const extra = mode === 'trend' ? '↑ ' + r.clicktrend : mode === 'gem' ? '★ ' + r.votes : '';
+    list.appendChild(stationRow(r, list, chipLabel || bestGenre(r), extra));
   });
 }
 
@@ -1016,9 +1001,348 @@ async function searchDjSets(query) {
 }
 
 $('search-btn').addEventListener('click', searchStations);
+document.querySelectorAll('#discover-mode button').forEach(b => b.addEventListener('click', () => {
+  discoverMode = b.dataset.mode;
+  document.querySelectorAll('#discover-mode button').forEach(x => x.classList.toggle('active', x === b));
+  $('f-network').value = '';
+  searchStations();
+}));
 $('f-network').addEventListener('keydown', e => { if (e.key === 'Enter') { e.target.blur(); searchStations(); } });
 $('f-country').addEventListener('change', searchStations);
 $('f-djgenre').addEventListener('change', searchStations);
+
+/* ============================================================
+   NEUE SENDER FINDEN: Aufräumen, Zapp, Ähnliche Sender, Herz
+   ============================================================ */
+// Werbekopien im Verzeichnis: derselbe Stream unter reißerischen Namen.
+const SPAM_NAME = /^\s*[#*_>+=~\-–•|]|^\s*0\s?R\s|\|\||\btop\s?\d{2,}|charts.*charts/i;
+// Reine KI-Musik und Sender, die sich fast jedes Genre eintragen, nicht vorschlagen.
+const AI_NAME = /\bAI\b|\bKI\b|suno/;
+const MAX_TAGS = 12;
+const isSuggestable = (r) => !AI_NAME.test(r.name || '') && tagList(r).length <= MAX_TAGS;
+const VAGUE_TAGS = /^(music|musik|radio|online|live|internet|web ?radio|fm|am|mp3|aac|hits?|various|variety|24\/7|free|non-?stop|stream(ing)?|public radio|community( radio)?|entertainment|entretenimiento|estación|local.*|.*español.*|\d.*)$/i;
+// Allgemeine Genres erst nehmen, wenn nichts Genaueres passt.
+const BROAD_TAGS = ['electronic', 'dance', 'pop'];
+
+const baseUrl = (u) => String(u || '').split('?')[0].replace(/^https?:\/\//i, '').replace(/\/+$/, '').toLowerCase();
+const tagList = (r) => String(r.tags || '').toLowerCase().split(',').map(t => t.trim()).filter(Boolean);
+
+let regionNames = null;
+try { regionNames = new Intl.DisplayNames(['de'], { type: 'region' }); } catch (e) {}
+function countryName(r) {
+  try { return (r.countrycode && regionNames && regionNames.of(r.countrycode.toUpperCase())) || r.country || ''; }
+  catch (e) { return r.country || ''; }
+}
+
+function stationUrls(r) {
+  // url_resolved ist die echte Stream-Adresse; url ist oft nur eine Playlist (.pls/.m3u).
+  const all = [r.url_resolved, r.url].filter(Boolean);
+  return { all, url: all.find(u => !isPlaylist(u)) || all[0] || '' };
+}
+function bestGenre(r) {
+  const tags = tagList(r);
+  const known = GENRES.filter(g => tags.includes(g.tag));
+  const hit = known.find(g => !BROAD_TAGS.includes(g.tag)) || known[0];
+  return hit ? hit.label : (tags.find(t => !VAGUE_TAGS.test(t)) || '');
+}
+// Entfernt Spam und mehrfach eingetragene Streams.
+function cleanStations(results) {
+  const seen = new Set();
+  return results.filter(r => {
+    const key = baseUrl(stationUrls(r).url);
+    if (!key || seen.has(key) || SPAM_NAME.test(r.name || '')) return false;
+    seen.add(key);
+    return true;
+  });
+}
+function rankStations(results, mode) {
+  const clean = cleanStations(results);
+  if (mode === 'trend') {
+    // Zuwachs im Verhältnis zur Größe, sonst gewinnen immer die großen Sender.
+    const score = r => r.clicktrend / Math.sqrt(r.clickcount + 10);
+    return clean.filter(r => isSuggestable(r) && r.clicktrend >= 2 && (!r.bitrate || r.bitrate >= 64)).sort((a, b) => score(b) - score(a)).slice(0, 60);
+  }
+  if (mode === 'gem') {
+    // Gute Bewertungen bei wenig Hörern.
+    const score = r => r.votes / (r.clickcount + 8);
+    return clean.filter(r => isSuggestable(r) && r.votes >= 2 && r.clickcount >= 1 && r.clickcount <= 60)
+      .sort((a, b) => score(b) - score(a)).slice(0, 60);
+  }
+  return clean.slice(0, 80);
+}
+
+const PLUS_SVG  = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
+const CHECK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+
+const isSaved = (url) => stations.some(s => s.url === url);
+function saveStation(name, url, genre) {
+  if (isSaved(url)) return false;
+  if (genre && !genres.includes(genre)) genres.push(genre);
+  stations.push({ name, url, genre });
+  saveData(); renderGenreBar(); renderMyList(); updateHeart();
+  return true;
+}
+
+// Eine Senderzeile für „Entdecken" und „Ähnliche Sender".
+function stationRow(r, list, genreLabel, extra) {
+  const { all, url } = stationUrls(r);
+  const div = document.createElement('div');
+  div.className = 'station' + (currentStreamUrl === url ? ' active' : '');
+  div.innerHTML = `
+    <div class="station-dot"></div>
+    <div class="station-info">
+      <div class="station-name">${esc(r.name)}</div>
+      <div class="station-sub">${esc([extra, countryName(r), genreLabel, r.bitrate ? r.bitrate + ' kbps' : ''].filter(Boolean).join(' · '))}</div>
+    </div>
+    <button class="row-action add" title="Zu meinen Sendern" aria-label="Hinzufügen">${isSaved(url) ? CHECK_SVG : PLUS_SVG}</button>`;
+  const add = div.querySelector('.add');
+  add.classList.toggle('added', isSaved(url));
+  div.addEventListener('click', e => {
+    if (e.target.closest('.row-action')) return;
+    list.querySelectorAll('.station').forEach(el => el.classList.remove('active'));
+    div.classList.add('active');
+    playExternal(r.name, url, genreLabel, all, r);
+  });
+  add.addEventListener('click', e => {
+    e.stopPropagation();
+    toast(saveStation(r.name, url, genreLabel) ? 'Zu „Meine Sender" hinzugefügt' : 'Schon in deiner Liste');
+    add.classList.add('added');
+    add.innerHTML = CHECK_SVG;
+  });
+  return div;
+}
+
+/* ── Herz: laufenden Sender merken ── */
+let heartedUrl = '';   // zuletzt per Herz gemerkt → nochmal tippen macht es rückgängig
+function updateHeart() {
+  const b = $('np-heart');
+  b.style.display = currentStreamUrl ? '' : 'none';
+  const saved = isSaved(currentStreamUrl);
+  b.classList.toggle('on', saved);
+  b.setAttribute('aria-pressed', String(saved));
+}
+$('np-heart').addEventListener('click', () => {
+  const url = currentStreamUrl;
+  if (!url) return;
+  if (saveStation(npName.textContent, url, npSheetGenre.textContent)) {
+    heartedUrl = url;
+    toast('Zu „Meine Sender" hinzugefügt');
+  } else if (heartedUrl === url) {
+    const i = stations.findIndex(s => s.url === url);
+    stations.splice(i, 1);
+    if (i === currentIdx) currentIdx = -1; else if (i < currentIdx) currentIdx--;
+    heartedUrl = '';
+    saveData(); renderGenreBar(); renderMyList(); updateHeart();
+    toast('Wieder entfernt');
+  } else {
+    toast('Schon in deiner Liste');
+  }
+});
+
+/* ── Zapp: zufällige Sender ── */
+const MOODS = [
+  { id: 'club',  label: 'Techno & House',    tags: ['techno', 'house', 'deep house', 'minimal', 'tech house'] },
+  { id: 'chill', label: 'Chill & Ambient',   tags: ['chillout', 'ambient', 'downtempo', 'lounge', 'lofi'] },
+  { id: 'dub',   label: 'Dub & Reggae',      tags: ['dub', 'reggae', 'dub techno', 'dancehall'] },
+  { id: 'bass',  label: 'Drum & Bass',       tags: ['drum and bass', 'dnb', 'jungle', 'dubstep'] },
+  { id: 'soul',  label: 'Jazz, Soul & Funk', tags: ['jazz', 'soul', 'funk', 'blues'] },
+  { id: 'indie', label: 'Indie & Rock',      tags: ['indie', 'alternative', 'rock', 'indie rock'] },
+  { id: 'all',   label: 'Alles',             tags: [''] },
+];
+const ZAPP_TIMEOUT_MS = 10000, ZAPP_MAX_FAILS = 6;
+let zappMood = 'club', zappPool = [], zappLoading = null, zappSeen = new Set();
+let zappHistory = [], zappPos = -1;
+let zappRun = 0;
+let zappMode = false, zappPending = false, zappFails = 0, zappTimer = null;
+
+function loadZappPool() {
+  if (zappLoading) return zappLoading;
+  const mood = zappMood;
+  const tags = MOODS.find(m => m.id === mood).tags;
+  const job = Promise.allSettled(tags.map(tag => {
+    const p = new URLSearchParams({ hidebroken: 'true', order: 'random', limit: tag ? '30' : '100' });
+    if (PAGE_IS_HTTPS) p.set('is_https', 'true');
+    if (tag) { p.set('tag', tag); p.set('tagExact', 'true'); }
+    return radioApi(`stations/search?${p}`);
+  })).then(res => {
+    if (mood !== zappMood) return;   // Stimmung wurde inzwischen gewechselt
+    const fresh = cleanStations(res.flatMap(x => x.status === 'fulfilled' ? x.value : []))
+      .filter(r => isSuggestable(r) && !zappSeen.has(baseUrl(stationUrls(r).url)) && !isSaved(stationUrls(r).url) && (!r.bitrate || r.bitrate >= 96));
+    for (let i = fresh.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [fresh[i], fresh[j]] = [fresh[j], fresh[i]];
+    }
+    zappPool = zappPool.concat(fresh);
+  }).finally(() => { if (zappLoading === job) zappLoading = null; });
+  zappLoading = job;
+  return job;
+}
+function zappPlay(r) {
+  const { all, url } = stationUrls(r);
+  playExternal(r.name, url, bestGenre(r), all, r);
+  zappMode = true;
+  zappPending = true;
+  clearTimeout(zappTimer);
+  zappTimer = setTimeout(zappFailed, ZAPP_TIMEOUT_MS);
+}
+async function zapp() {
+  const run = ++zappRun;
+  if (!zappPool.length) {
+    setStatus('loading', 'Suche Sender…');
+    await loadZappPool();
+    if (run !== zappRun) return;   // inzwischen etwas anderes gewählt
+  }
+  const r = zappPool.shift();
+  if (!r) {
+    zappSeen.clear();
+    cancelZapp();
+    setStatus('error', 'Keine Sender gefunden');
+    return;
+  }
+  zappSeen.add(baseUrl(stationUrls(r).url));
+  if (zappPool.length < 8) loadZappPool();
+  zappHistory.push(r);
+  zappPos = zappHistory.length - 1;
+  zappPlay(r);
+}
+// Sender liefert nichts → automatisch weiter, aber nicht endlos.
+function zappFailed() {
+  if (!zappPending) return;
+  zappPending = false;
+  clearTimeout(zappTimer);
+  zappHistory.splice(zappPos, 1);
+  if (++zappFails >= ZAPP_MAX_FAILS) {
+    zappFails = 0;
+    stopPlayback();
+    setStatus('error', 'Gerade kein Sender erreichbar');
+    return;
+  }
+  zapp();
+}
+function cancelZapp() {
+  zappRun++;
+  zappMode = false;
+  zappPending = false;
+  clearTimeout(zappTimer);
+}
+// Wird von setStatus aufgerufen: Ton da → fertig, Fehler → nächster Sender.
+function zappOnStatus(cls) {
+  if (!zappPending) return;
+  if (cls === 'playing') { zappPending = false; zappFails = 0; clearTimeout(zappTimer); }
+  else if (cls === 'error') setTimeout(zappFailed, 0);
+}
+function zappNext() {
+  if (zappPos < zappHistory.length - 1) zappPlay(zappHistory[++zappPos]);
+  else { zappFails = 0; zapp(); }
+}
+function zappPrev() {
+  if (zappPos > 0) zappPlay(zappHistory[--zappPos]);
+  else toast('Das war der erste Zapp');
+}
+function startZapp() { zappFails = 0; openNowSheet(); zapp(); }
+
+MOODS.forEach(m => {
+  const o = document.createElement('option');
+  o.value = m.id; o.textContent = m.label;
+  $('zapp-mood').appendChild(o);
+});
+try {
+  const saved = localStorage.getItem('zapp_mood');
+  if (MOODS.some(m => m.id === saved)) zappMood = saved;
+} catch (e) {}
+$('zapp-mood').value = zappMood;
+$('zapp-mood').addEventListener('change', e => {
+  zappMood = e.target.value;
+  zappPool = [];
+  zappLoading = null;
+  try { localStorage.setItem('zapp_mood', zappMood); } catch (err) {}
+  loadZappPool();
+});
+$('zapp-open').addEventListener('click', startZapp);
+$('zapp-btn').addEventListener('click', () => { zappFails = 0; zapp(); });
+
+/* ── Ähnliche Sender ── */
+let currentMeta = null;      // Verzeichniseintrag des laufenden Senders, falls bekannt
+let similarFor = '', similarRun = 0;
+// Genre-Namen aus „Meine Sender", die im Verzeichnis anders heißen.
+const GENRE_TO_TAG = {
+  'klassik': 'classical', 'drum & bass': 'drum and bass', 'funk / indie': 'funk', 'soul / funk': 'soul',
+  'melodic house': 'melodic techno', 'deep mix': 'deep house', 'sport': 'sports', 'mix': 'eclectic', 'sonstige': '', 'dj set': 'dj sets',
+};
+
+function openNowSheet() { openSheet(nowSheet); loadSimilar(); }
+function onStationChanged() {
+  updateHeart();
+  if (nowSheet.classList.contains('on')) loadSimilar();
+}
+async function lookupMeta(url) {
+  try {
+    const hits = await radioApi(`stations/byurl?${new URLSearchParams({ url })}`);
+    return hits.sort((a, b) => b.clickcount - a.clickcount)[0] || null;
+  } catch (e) { return null; }
+}
+async function loadSimilar() {
+  const url = currentStreamUrl;
+  if (!url || url === similarFor) return;
+  similarFor = url;
+  const run = ++similarRun;
+  const box = $('similar'), list = $('similar-list');
+  box.style.display = '';
+  list.innerHTML = '<div class="empty-msg">Suche…</div>';
+  const genre = npSheetGenre.textContent.toLowerCase();
+
+  const meta = currentMeta || await lookupMeta(url);
+  if (run !== similarRun) return;
+  let tags = meta ? tagList(meta).filter(t => !VAGUE_TAGS.test(t)) : [];
+  const own = genre in GENRE_TO_TAG ? GENRE_TO_TAG[genre] : genre;
+  // Das angezeigte Genre führt, danach bekannte Genres, dann der Rest.
+  const known = t => GENRES.some(g => g.tag === t);
+  tags = tags.filter(t => t !== own).sort((a, b) => known(b) - known(a));
+  if (tags.length > MAX_TAGS) tags = [];
+  if (own) tags.unshift(own);
+  // Genaue Genres zuerst; allgemeine nur, wenn sonst nichts da ist.
+  const precise = tags.filter(t => !BROAD_TAGS.includes(t));
+  tags = (precise.length ? precise : tags).slice(0, 4);
+
+  const res = await Promise.allSettled(tags.map(tag => {
+    const p = new URLSearchParams({ hidebroken: 'true', order: 'clickcount', reverse: 'true', limit: '60', tag, tagExact: 'true' });
+    // Wortsender nur aus demselben Land (unbekannt → Deutschland), sonst versteht man sie nicht.
+    if (/^(news|sports|talk)$/.test(own)) p.set('countrycode', (meta && meta.countrycode) || 'DE');
+    if (PAGE_IS_HTTPS) p.set('is_https', 'true');
+    return radioApi(`stations/search?${p}`);
+  }));
+  if (run !== similarRun) return;
+  if (tags.length && res.every(x => x.status === 'rejected')) {
+    similarFor = '';   // beim nächsten Öffnen erneut versuchen
+    list.innerHTML = '<div class="empty-msg">Keine Verbindung zum Verzeichnis</div>';
+    return;
+  }
+  const score = r => {
+    const t = tagList(r);
+    // Durch die Tag-Anzahl teilen: Wer alles angibt, passt nicht zu allem.
+    const hits = tags.reduce((sum, x) => sum + (t.includes(x) ? (x === own ? 2 : 1) : 0), 0);
+    return hits / Math.sqrt(Math.max(t.length, 2))
+      + (meta && meta.countrycode && r.countrycode === meta.countrycode ? 0.15 : 0)
+      + Math.log10(r.clickcount + 1) * 0.12;
+  };
+  const perHost = {};
+  const picks = cleanStations(res.flatMap(x => x.status === 'fulfilled' ? x.value : []))
+    .filter(r => isSuggestable(r) && baseUrl(stationUrls(r).url) !== baseUrl(url) && !isSaved(stationUrls(r).url)
+      && (!r.bitrate || r.bitrate >= 64) && r.name.trim() !== npName.textContent.trim()
+      && (!meta || r.name.trim() !== meta.name.trim()))
+    .sort((a, b) => score(b) - score(a))
+    .filter(r => {   // höchstens zwei Sender vom selben Anbieter
+      const host = baseUrl(stationUrls(r).url).split(/[/:]/)[0].split('.').slice(-2).join('.');
+      perHost[host] = (perHost[host] || 0) + 1;
+      return perHost[host] <= 2;
+    })
+    .slice(0, 8);
+  list.innerHTML = picks.length ? '' : '<div class="empty-msg">Nichts Ähnliches gefunden</div>';
+  picks.forEach(r => list.appendChild(stationRow(r, list, bestGenre(r))));
+}
+$('similar-list').addEventListener('click', e => {
+  if (e.target.closest('.station') && !e.target.closest('.row-action')) nowSheet.scrollTo({ top: 0, behavior: 'smooth' });
+});
 
 /* ── Keyboard (optional, für BT-Tastaturen) ── */
 document.addEventListener('keydown', e => {
@@ -1072,7 +1396,7 @@ if ('serviceWorker' in navigator && !TAURI) {
 }
 
 /* ── Init ── */
-const APP_VERSION = '15';
+const APP_VERSION = '16';
 $('app-version').textContent = 'Version ' + APP_VERSION;
 loadData();
 renderGenreBar();
@@ -1098,6 +1422,7 @@ if (NATIVE) {
 }
 renderGenreChips();
 updateCountryList().then(searchStations);
+loadZappPool();
 applyVolume();
 maybeShowIosInstallHint();
 

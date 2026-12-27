@@ -24,6 +24,9 @@
       <div class="label">Vanilla Creme</div>
       <h1>Radio</h1>
     </div>
+    <button class="icon-btn zapp" id="zapp-open" title="Zufälliger Sender" aria-label="Zapp: zufälliger Sender">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
+    </button>
     <button class="icon-btn" id="add-open" title="Sender hinzufügen" aria-label="Sender hinzufügen">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
     </button>
@@ -44,6 +47,11 @@
     <!-- Tab: Entdecken -->
     <section class="tab-page" id="tab-discover">
       <div class="discover-filters">
+        <div class="seg" id="discover-mode">
+          <button data-mode="pop" class="active">Beliebt</button>
+          <button data-mode="trend">Im Aufwind</button>
+          <button data-mode="gem">Geheimtipps</button>
+        </div>
         <div class="chips" id="genre-chips"></div>
         <div class="d-row">
           <select id="f-country"><option value="">🌍 Alle Länder</option></select>
@@ -139,6 +147,13 @@
         <svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5l11 7L4 19z"/></svg>
       </button>
     </div>
+    <div class="zapp-row">
+      <button class="icon-btn heart" id="np-heart" title="Zu meinen Sendern" aria-label="Zu meinen Sendern" style="display:none">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20.5 4.2 12.9a5 5 0 0 1 7.1-7.1l.7.7.7-.7a5 5 0 0 1 7.1 7.1Z"/></svg>
+      </button>
+      <select class="pill" id="zapp-mood" aria-label="Stimmung zum Zappen"></select>
+      <button class="btn-primary" id="zapp-btn">Zapp</button>
+    </div>
     <div class="vol-row">
       <svg viewBox="0 0 24 24"><path d="M4 9h3l4-3v12l-4-3H4z"/></svg>
       <input type="range" class="vol" id="volume" min="0" max="1" step="0.02" value="0.8" />
@@ -152,6 +167,10 @@
         <button data-level="1">Natürlich</button>
         <button data-level="2">Kräftig</button>
       </div>
+    </div>
+    <div class="similar" id="similar" style="display:none">
+      <span class="field-label">Ähnliche Sender</span>
+      <div id="similar-list"></div>
     </div>
     <div class="np-debug">
       <a id="np-url" href="#" target="_blank" rel="noopener"></a>
