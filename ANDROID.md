@@ -76,6 +76,15 @@ Die APK liegt danach unter `src-tauri/gen/android/app/build/outputs/apk/`.
 Aufs Handy kopieren (z. B. per Google Drive oder Mail) und öffnen. Android
 fragt einmalig, ob Installationen aus dieser Quelle erlaubt sind.
 
+## Sender aus der Mac-App mitnehmen
+
+```bash
+python3 scripts/sender-vom-mac.py
+```
+
+Danach wie gewohnt bauen. Neue Sender erscheinen in der App ganz oben. Das
+Skript lässt sich vor jedem Build wiederholen, es kommen nur neue dazu.
+
 ## Gut zu wissen
 
 - **App-Kennung:** Android nutzt `com.felixh.vanillacremeradio`

@@ -1424,7 +1424,7 @@ if ('serviceWorker' in navigator && !TAURI) {
 }
 
 /* ── Init ── */
-const APP_VERSION = '18';
+const APP_VERSION = '19';
 $('app-version').textContent = 'Version ' + APP_VERSION;
 loadData();
 renderGenreBar();
@@ -1432,6 +1432,27 @@ renderMyList();
 if (!NATIVE) setupMediaSession();
 // Läuft der native Player noch aus einer früheren Sitzung, Zustand übernehmen.
 if (NATIVE) startNativePoll();
+
+/* ── Sender aus der Mac-App ──
+   scripts/sender-vom-mac.py legt sie vor dem Android-Build als my-stations.json ab. */
+async function importMacStations() {
+  if (!TAURI) return;
+  let list;
+  try { list = await (await fetch('my-stations.json')).json(); } catch (e) { return; }   // keine Datei mitgebaut
+  if (!Array.isArray(list)) return;
+  let done = [];
+  try { done = JSON.parse(localStorage.getItem('radio_imported') || '[]'); } catch (e) {}
+  // Schon einmal übernommene nicht erneut einfügen, damit Gelöschtes gelöscht bleibt.
+  const fresh = list.filter(s => s.name && s.url && !done.includes(s.url) && !isSaved(s.url));
+  try { localStorage.setItem('radio_imported', JSON.stringify([...new Set([...done, ...list.map(s => s.url)])])); } catch (e) { return; }
+  if (!fresh.length) return;
+  stations.unshift(...fresh.map(s => ({ name: s.name, url: s.url, genre: s.genre || '' })));
+  fresh.forEach(s => { if (s.genre && !genres.includes(s.genre)) genres.push(s.genre); });
+  if (currentIdx >= 0) { currentIdx += fresh.length; saveLastPlayed(currentIdx); }
+  saveData(); renderGenreBar(); renderMyList();
+  toast(`${fresh.length} Sender vom Mac übernommen`);
+}
+importMacStations();
 
 /* ── Klangverbesserung (nur nativer Android-Player) ── */
 function loadSoundLevel() {
