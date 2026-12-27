@@ -83,6 +83,38 @@ const MABU_STATIONS = [
   { name: 'MABU Beatz Minimal',     url: MABU_BASE + 'minimal',   genre: 'Minimal' },
   { name: 'MABU Beatz Tropical',    url: MABU_BASE + 'tropical',  genre: 'Tropical House' },
 ];
+// Ausgewählte Sender, Adressen aus radio-browser.info (Stand 12/2026).
+const PICKED_STATIONS = [
+  { name: 'Sunshine Live Techno', url: 'https://stream.sunshine-live.de/techno/mp3-192/stream.sunshine-live.de/', genre: 'Techno' },
+  { name: 'RauteMusik Techno', url: 'https://streams.rautemusik.fm/techno/mp3-192/', genre: 'Techno' },
+  { name: 'Technolovers Minimal', url: 'https://stream.technolovers.fm/minimal', genre: 'Minimal' },
+  { name: 'ROminimal Radio', url: 'https://r4.rominimal.club/listen/rominimal.club/radio2.m4a', genre: 'Minimal' },
+  { name: 'Anima Amoris Dub Techno', url: 'https://amoris.sknt.ru/dubtechno.mp3', genre: 'Dub Techno' },
+  { name: 'Technolovers Melodic House & Techno', url: 'https://stream.technolovers.fm/melodic-house-techno', genre: 'Melodic House' },
+  { name: 'Deep Mix Radio', url: 'https://stream-new.deepmix.net/deep-mix-radio-320.mp3', genre: 'Deep House' },
+  { name: 'HouseTime.FM', url: 'https://listen.housetime.fm/tunein-aac-hd-pls', genre: 'House' },
+  { name: 'Ibiza Global Radio', url: 'https://listenssl.ibizaglobalradio.com:8024/ibizaglobalradio.mp3', genre: 'House' },
+  { name: 'NTS 4 To The Floor', url: 'https://stream-mixtape-geo.ntslive.net/mixtape5', genre: 'House' },
+  { name: 'RaveTrax Drum & Bass', url: 'https://stream.ravetrax.com/dnb', genre: 'Drum & Bass' },
+  { name: 'SomaFM Dub Step Beyond', url: 'https://ice6.somafm.com/dubstep-256-mp3', genre: 'Dubstep' },
+  { name: 'SomaFM Drone Zone', url: 'https://ice6.somafm.com/dronezone-256-mp3', genre: 'Ambient' },
+  { name: 'SomaFM Deep Space One', url: 'https://ice6.somafm.com/deepspaceone-128-mp3', genre: 'Ambient' },
+  { name: 'SomaFM Space Station Soma', url: 'https://ice2.somafm.com/spacestation-320-mp3', genre: 'Ambient' },
+  { name: 'NTS Slow Focus', url: 'https://stream-mixtape-geo.ntslive.net/mixtape', genre: 'Ambient' },
+  { name: 'FluxFM Electronic Chillout', url: 'https://fluxmusic.api.radiosphere.io/channels/electronic-chillout/stream.mp3?quality=10', genre: 'Chillout' },
+  { name: 'FluxFM Chillhop', url: 'https://streams.fluxfm.de/Chillhop/mp3-320/streams.fluxfm.de/', genre: 'Chillout' },
+  { name: 'SomaFM Heavyweight Reggae', url: 'https://ice6.somafm.com/reggae-256-mp3', genre: 'Reggae' },
+  { name: 'NTS Radio 1', url: 'https://stream-relay-geo.ntslive.net/stream', genre: 'Mix' },
+  { name: 'ByteFM', url: 'https://bytefm.cast.addradio.de/bytefm/main/high/stream', genre: 'Mix' },
+  { name: 'FIP', url: 'https://icecast.radiofrance.fr/fip-hifi.aac', genre: 'Mix' },
+  { name: 'Radio Paradise', url: 'https://stream.radioparadise.com/aac-320', genre: 'Mix' },
+  { name: 'KEXP', url: 'https://kexp.streamguys1.com/kexp160.aac', genre: 'Mix' },
+];
+// Senderpakete: Schlüssel im localStorage merkt, dass das Paket schon eingefügt wurde.
+const STATION_PACKS = [
+  ['radio_mabu_added', MABU_STATIONS],
+  ['radio_picks1_added', PICKED_STATIONS],
+];
 const DEFAULT_GENRES = ['Electronic','Techno','Jazz','Klassik','News','Pop','Rock','Ambient','Sonstige'];
 
 let stations = [];
@@ -110,7 +142,7 @@ function loadData() {
     stations = [...DEFAULT_STATIONS];
     genres = [...DEFAULT_GENRES];
   }
-  const added = addMabuOnce();
+  const added = addStationPacks();
   stations.forEach(st => { if (st.genre && !genres.includes(st.genre)) genres.push(st.genre); });
 
   // Alte, nicht funktionierende SomaFM-Adressen früherer Versionen korrigieren.
@@ -124,15 +156,20 @@ function loadData() {
   stations.forEach(st => { if (FIXES[st.url]) { st.url = FIXES[st.url]; changed = true; } });
   if (changed) saveData();
 }
-// Hängt die MABU-Sender genau einmal an, damit gelöschte Sender gelöscht bleiben.
-function addMabuOnce() {
-  try {
-    if (localStorage.getItem('radio_mabu_added')) return false;
-    localStorage.setItem('radio_mabu_added', '1');
-  } catch (e) { return false; }
-  const missing = MABU_STATIONS.filter(m => !stations.some(st => st.url === m.url));
-  stations.push(...missing.map(m => ({ ...m })));
-  return missing.length > 0;
+// Hängt jedes Senderpaket genau einmal an, damit gelöschte Sender gelöscht bleiben.
+function addStationPacks() {
+  let added = false;
+  STATION_PACKS.forEach(([key, pack]) => {
+    try {
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(key, '1');
+    } catch (e) { return; }
+    pack.filter(p => !stations.some(st => st.url === p.url)).forEach(p => {
+      stations.push({ ...p });
+      added = true;
+    });
+  });
+  return added;
 }
 function saveData() {
   try {
@@ -1035,7 +1072,7 @@ if ('serviceWorker' in navigator && !TAURI) {
 }
 
 /* ── Init ── */
-const APP_VERSION = '14';
+const APP_VERSION = '15';
 $('app-version').textContent = 'Version ' + APP_VERSION;
 loadData();
 renderGenreBar();
