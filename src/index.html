@@ -521,7 +521,7 @@
   let   isDjMode   = false;
 
   // Web Audio API: Compressor + EQ + Gain
-  let audioCtx, sourceNode, muteGain, analyser, audioReady = false;
+  let audioCtx, sourceNode, muteGain, audioReady = false;
   function setupAudioChain() {
     if (audioReady) return;
     try {
@@ -553,9 +553,6 @@
       muteGain.gain.value = 1;
 
       sourceNode.connect(bass);
-      // Nur zum Messen: erkennt Sender, die laufen, aber stumm bleiben.
-      analyser = audioCtx.createAnalyser();
-      sourceNode.connect(analyser);
       bass.connect(treble);
       treble.connect(compressor);
       compressor.connect(masterGain);
@@ -722,25 +719,24 @@
   function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
   /* ── Sender laden: erst direkt, sonst über den Stream-Helfer (Rust) ── */
-  const CONNECT_MS = 12000, SILENCE_MS = 6000;
+  const CONNECT_MS = 12000;
   const viaHelper = new Set();   // Sender, die nur über den Helfer laufen
   let radioUrl = '', radioHelped = false, radioRun = 0, radioStartedAt = 0;
   let radioConnecting = false;   // währenddessen meldet der Player Pausen, die keine sind
-  let radioTimer = null, silenceTimer = null;
+  let radioTimer = null;
 
   function loadRadio(url) {
     radioUrl = url;
     radioHelped = false;
     radioRun++;
     radioStartedAt = Date.now();
-    clearRadioTimers();
+    clearTimeout(radioTimer);
     radioConnecting = true;
     if (viaHelper.has(url) || isPlaylist(url)) { useHelper(); return; }
     audio.removeAttribute('crossorigin');
     audio.src = url;
     startRadio();
   }
-  function clearRadioTimers() { clearTimeout(radioTimer); clearInterval(silenceTimer); }
   function startRadio() {
     audio.volume = parseFloat(volumeEl.value);
     audio.play().catch(() => {});
@@ -752,7 +748,7 @@
     if (radioHelped || !radioUrl) return false;
     radioHelped = true;
     radioConnecting = true;
-    clearRadioTimers();
+    clearTimeout(radioTimer);
     const run = radioRun;
     setStatus('loading', 'Verbinde anders…');
     window.__TAURI__.core.invoke('stream_proxy_url', { url: radioUrl }).then(local => {
@@ -763,7 +759,7 @@
     }).catch(() => { if (run === radioRun) radioFailed(); });
     return true;
   }
-  function stopRadio() { clearRadioTimers(); radioRun++; radioConnecting = false; }
+  function stopRadio() { clearTimeout(radioTimer); radioRun++; radioConnecting = false; }
   function radioFailed() {
     stopRadio();
     audio.pause();
@@ -778,21 +774,6 @@
     loadRadio(radioUrl);
     return true;
   }
-  // Läuft laut Player, aber es kommt kein Ton an → einmal über den Helfer versuchen.
-  function watchSilence() {
-    clearInterval(silenceTimer);
-    if (radioHelped || !analyser) return;
-    const data = new Uint8Array(analyser.fftSize);
-    let silent = 0;
-    silenceTimer = setInterval(() => {
-      if (audio.paused || !audio.volume || audioCtx.state !== 'running') return;
-      analyser.getByteTimeDomainData(data);
-      if (data.some(v => v !== 128)) { clearInterval(silenceTimer); return; }
-      silent += 500;
-      if (silent >= SILENCE_MS) { clearInterval(silenceTimer); useHelper(); }
-    }, 500);
-  }
-
   /* ── Playback ── */
   function selectStation(i) {
     cancelZapp();
@@ -849,7 +830,6 @@
     playing = true;
     updatePlayBtn();
     setStatus('playing', '● Live');
-    watchSilence();
     startMetaPoll(radioUrl);
   });
   audio.addEventListener('waiting', () => { if (!isDjMode) setStatus('loading', 'Puffert…'); });
