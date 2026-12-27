@@ -718,45 +718,43 @@
 
   function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
-  /* ── Sender laden: erst direkt, sonst über den Stream-Helfer (Rust) ── */
+  /* ── Sender laden: über den Stream-Helfer (Rust), sonst direkt ──
+     Nur über den Helfer kommt der Ton in der Klangkette (Bass, Kompressor) an;
+     bei direkt geladenen Sendern lässt WebKit sie außen vor. */
   const CONNECT_MS = 12000;
-  const viaHelper = new Set();   // Sender, die nur über den Helfer laufen
-  let radioUrl = '', radioHelped = false, radioRun = 0, radioStartedAt = 0;
+  const directOnly = new Set();   // Sender, die nur direkt laufen
+  const isHls = (u) => /\.m3u8(\?|$)/i.test(u);
+  let radioUrl = '', radioWays = [], radioWay = '', radioRun = 0, radioStartedAt = 0;
   let radioConnecting = false;   // währenddessen meldet der Player Pausen, die keine sind
   let radioTimer = null;
 
   function loadRadio(url) {
     radioUrl = url;
-    radioHelped = false;
+    radioWays = isHls(url) || directOnly.has(url) ? ['direct', 'helper'] : ['helper', 'direct'];
     radioRun++;
     radioStartedAt = Date.now();
-    clearTimeout(radioTimer);
-    radioConnecting = true;
-    if (viaHelper.has(url) || isPlaylist(url)) { useHelper(); return; }
-    audio.removeAttribute('crossorigin');
-    audio.src = url;
-    startRadio();
+    tryNextWay();
   }
-  function startRadio() {
-    audio.volume = parseFloat(volumeEl.value);
-    audio.play().catch(() => {});
-    ensureRadioChain();
-    radioTimer = setTimeout(() => { if (!useHelper()) radioFailed(); }, CONNECT_MS);
-  }
-  // Der Helfer holt den Stream wie ein Radioplayer. Liefert false, wenn er schon versucht wurde.
-  function useHelper() {
-    if (radioHelped || !radioUrl) return false;
-    radioHelped = true;
-    radioConnecting = true;
+  // Nächsten Weg versuchen; false, wenn keiner mehr übrig ist.
+  function tryNextWay() {
     clearTimeout(radioTimer);
-    const run = radioRun;
-    setStatus('loading', 'Verbinde anders…');
-    window.__TAURI__.core.invoke('stream_proxy_url', { url: radioUrl }).then(local => {
-      if (run !== radioRun) return;   // inzwischen etwas anderes gewählt
-      audio.crossOrigin = 'anonymous';
-      audio.src = local;
-      startRadio();
-    }).catch(() => { if (run === radioRun) radioFailed(); });
+    if (!radioUrl || !radioWays.length) return false;
+    radioWay = radioWays.shift();
+    radioConnecting = true;
+    const run = radioRun, way = radioWay;
+    const start = (src, cors) => {
+      if (run !== radioRun || way !== radioWay) return;   // inzwischen etwas anderes gewählt
+      if (cors) audio.crossOrigin = 'anonymous'; else audio.removeAttribute('crossorigin');
+      audio.src = src;
+      audio.volume = parseFloat(volumeEl.value);
+      audio.play().catch(() => {});
+      ensureRadioChain();
+      radioTimer = setTimeout(() => { if (!tryNextWay()) radioFailed(); }, CONNECT_MS);
+    };
+    if (way === 'direct') start(radioUrl, false);
+    else window.__TAURI__.core.invoke('stream_proxy_url', { url: radioUrl })
+      .then(local => start(local, true))
+      .catch(() => { if (run === radioRun && way === radioWay && !tryNextWay()) radioFailed(); });
     return true;
   }
   function stopRadio() { clearTimeout(radioTimer); radioRun++; radioConnecting = false; }
@@ -826,7 +824,7 @@
     if (isDjMode) return;
     clearTimeout(radioTimer);
     radioConnecting = false;
-    if (radioHelped) viaHelper.add(radioUrl);
+    if (radioWay === 'direct') directOnly.add(radioUrl); else directOnly.delete(radioUrl);
     playing = true;
     updatePlayBtn();
     setStatus('playing', '● Live');
@@ -837,7 +835,7 @@
     if (isDjMode || !currentUrl || !(playing || radioConnecting)) return;
     const dropped = !radioConnecting;
     if (dropped && radioDropped()) return;
-    if (!useHelper()) radioFailed();
+    if (!tryNextWay()) radioFailed();
   });
   audio.addEventListener('ended', () => {
     if (isDjMode || !currentUrl) return;

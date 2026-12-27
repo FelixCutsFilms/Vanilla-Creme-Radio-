@@ -1,7 +1,8 @@
 //! Lokaler Stream-Helfer: holt einen Radiostream so ab, wie es ein Radioplayer
 //! tut, und reicht ihn über 127.0.0.1 an den Player weiter.
 //!
-//! Nötig für Sender, die der WebView nicht direkt abspielen kann:
+//! Auf dem Mac läuft jeder Sender hierüber, weil die Klangkette nur so den Ton
+//! bekommt. Außerdem spielt er damit Sender, an denen der WebView scheitert:
 //! - SHOUTcast-Server schicken Browsern eine Webseite statt Musik
 //! - alte Server antworten mit "ICY 200 OK" statt mit HTTP
 //! - die hinterlegte Adresse ist nur eine Playlist (.pls/.m3u)

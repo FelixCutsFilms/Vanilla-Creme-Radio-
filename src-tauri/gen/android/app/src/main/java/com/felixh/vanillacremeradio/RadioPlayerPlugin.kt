@@ -165,7 +165,7 @@ class RadioPlayerPlugin(private val activity: Activity) : Plugin(activity) {
   fun setSound(invoke: Invoke) {
     val args = invoke.parseArgs(SoundArgs::class.java)
     activity.runOnUiThread {
-      PlaybackService.setSoundLevel(args.level.coerceIn(0, 2))
+      PlaybackService.changeSoundLevel(args.level.coerceIn(0, 2))
       invoke.resolve()
     }
   }

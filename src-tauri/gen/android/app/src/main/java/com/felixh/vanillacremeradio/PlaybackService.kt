@@ -35,7 +35,7 @@ class PlaybackService : MediaSessionService() {
     /** Laufende Instanz, damit die App die Klangstufe live ändern kann. */
     @Volatile var instance: PlaybackService? = null
 
-    fun setSoundLevel(level: Int) {
+    fun changeSoundLevel(level: Int) {
       soundLevel = level
       instance?.applySound()
     }
