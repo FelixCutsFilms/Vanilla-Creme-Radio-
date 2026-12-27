@@ -42,30 +42,31 @@
 
     /* ── Header ── */
     header {
-      padding: 14px 16px 10px;
+      padding: 18px 20px 16px;
       border-bottom: 1px solid var(--border);
       background: var(--bg);
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 14px;
       cursor: pointer;
       flex-shrink: 0;
     }
     header:hover { background: var(--bg2); }
     .header-left { flex: 1; min-width: 0; }
     .label { font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--text3); }
-    #now-playing { font-size: 14px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; text-transform: uppercase; }
-    #now-genre   { font-size: 11px; color: var(--text3); margin-top: 1px; }
-    #now-track   { font-size: 11px; color: var(--text2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-style: italic; }
+    #now-playing { font-size: 14px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; text-transform: uppercase; }
+    #now-genre   { font-size: 11px; color: var(--text3); margin-top: 3px; }
+    #now-track   { font-size: 11px; color: var(--text2); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-style: italic; }
     /* Marquee-Lauftext für lange Interpret/Titel & Sendernamen */
     .mq-inner { display: inline-block; white-space: nowrap; }
     .mq-inner.mq-run { animation: mq-scroll linear infinite; }
     .mq-inner.mq-run > span { display: inline-block; padding-right: 44px; }
     @keyframes mq-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-    .header-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .header-right { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    #play-btn { margin-right: 6px; }
 
     #play-btn {
-      width: 32px; height: 32px; border-radius: var(--radius);
+      width: 36px; height: 36px; border-radius: 50%;
       background: var(--accent); border: none; cursor: pointer;
       display: flex; align-items: center; justify-content: center;
       transition: background 0.15s; flex-shrink: 0;
@@ -75,7 +76,7 @@
 
     #toggle-btn {
       width: 28px; height: 28px; border-radius: var(--radius);
-      background: none; border: 1px solid var(--border); cursor: pointer;
+      background: none; border: 1px solid transparent; cursor: pointer;
       display: flex; align-items: center; justify-content: center;
       transition: background 0.1s;
     }
@@ -85,7 +86,7 @@
 
     #pin-btn {
       width: 28px; height: 28px; border-radius: var(--radius);
-      background: none; border: 1px solid var(--border); cursor: pointer;
+      background: none; border: 1px solid transparent; cursor: pointer;
       display: flex; align-items: center; justify-content: center;
       transition: background 0.1s, border-color 0.15s;
     }
@@ -108,7 +109,7 @@
       background: var(--bg); flex-shrink: 0;
     }
     .tab-btn {
-      flex: 1; padding: 8px 4px; font-size: 11px; font-weight: 700;
+      flex: 1; padding: 12px 4px; font-size: 11px; font-weight: 700;
       letter-spacing: 0.08em; text-transform: uppercase; color: var(--text3);
       background: none; border: none; cursor: pointer;
       border-bottom: 2px solid transparent; transition: color 0.15s, border-color 0.15s;
@@ -123,7 +124,7 @@
     /* ── Genre Filter Bar (Meine Sender) ── */
     #genre-bar {
       display: flex; align-items: center; gap: 8px;
-      padding: 8px 16px; border-bottom: 1px solid var(--border);
+      padding: 12px 20px; border-bottom: 1px solid var(--border);
       flex-shrink: 0; background: var(--bg);
     }
     #genre-bar label { font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text3); white-space: nowrap; }
@@ -137,7 +138,7 @@
 
     /* ── Station List (shared) ── */
     .station-list {
-      flex: 1; overflow-y: auto; padding: 4px 0;
+      flex: 1; overflow-y: auto; padding: 8px 0;
     }
     .station-list::-webkit-scrollbar { width: 4px; }
     .station-list::-webkit-scrollbar-track { background: transparent; }
@@ -145,8 +146,8 @@
 
     .station {
       display: flex; align-items: center;
-      padding: 8px 10px; cursor: pointer; gap: 10px;
-      border-radius: 8px; margin: 2px 8px;
+      padding: 10px 12px; cursor: pointer; gap: 12px;
+      border-radius: 8px; margin: 2px 10px;
       transition: background 0.1s;
     }
     .station { position: relative; }
@@ -186,7 +187,7 @@
       text-transform: uppercase;
     }
     .station.active .station-name { font-weight: 600; }
-    .station-sub { font-size: 10px; color: var(--text3); margin-top: 1px; }
+    .station-sub { font-size: 11px; color: var(--text3); margin-top: 3px; }
 
     /* ── Inline Edit Row ── */
     .station-edit {
@@ -223,6 +224,7 @@
     .edit-btn  { color: var(--text3); font-size: 13px; }
     .edit-btn:hover  { color: var(--accent); background: var(--bg2); }
     .remove-btn { color: var(--bg3); font-size: 15px; }
+    .station.active .remove-btn { color: var(--text3); }
     .remove-btn:hover { color: var(--red); background: var(--bg2); }
     .add-btn { color: var(--text3); font-size: 17px; }
     .add-btn:hover { color: var(--accent); background: var(--bg2); }
@@ -231,37 +233,38 @@
 
     /* ── Discover Filters ── */
     #discover-filters {
-      display: flex; flex-direction: column; gap: 8px;
-      padding: 10px 16px 8px; border-bottom: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 14px;
+      padding: 16px 20px 14px; border-bottom: 1px solid var(--border);
       flex-shrink: 0; background: var(--bg);
     }
 
     /* Genre Chips */
     #genre-chips {
-      display: flex; flex-wrap: wrap; gap: 5px;
+      display: flex; flex-wrap: wrap; gap: 8px;
     }
     .d-chip {
-      font-size: 11px; font-weight: 600; padding: 4px 10px;
+      font-size: 11px; font-weight: 600; padding: 5px 12px;
       border-radius: 20px; border: 1px solid var(--border);
       background: none; color: var(--text2); cursor: pointer;
       white-space: nowrap; transition: background 0.12s, color 0.12s, border-color 0.12s;
     }
+    .d-chip.more { border-color: transparent; color: var(--text3); }
     .d-chip:hover { background: var(--bg2); }
     .d-chip.active { background: var(--accent); color: #EAE6D4; border-color: var(--accent); }
 
     /* Country + Search row */
-    .d-row { display: flex; gap: 6px; align-items: center; }
+    .d-row { display: flex; gap: 8px; align-items: center; }
     .d-row select, .d-row input {
       flex: 1; min-width: 0; background: var(--bg2); border: 1px solid var(--border);
       border-radius: var(--radius); color: var(--text); font-size: 12px;
-      padding: 6px 9px; outline: none; -webkit-appearance: none;
+      padding: 8px 11px; outline: none; -webkit-appearance: none;
       transition: border-color 0.15s;
     }
     .d-row select:focus, .d-row input:focus { border-color: var(--accent2); }
     .d-row button {
       background: var(--accent); border: none; border-radius: var(--radius);
       color: #EAE6D4; font-size: 12px; font-weight: 600;
-      padding: 6px 12px; cursor: pointer; transition: background 0.1s; white-space: nowrap;
+      padding: 8px 14px; cursor: pointer; transition: background 0.1s; white-space: nowrap;
       flex-shrink: 0;
     }
     .d-row button:hover { background: var(--text); }
@@ -271,19 +274,19 @@
 
     .d-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
     .seg { display: flex; gap: 2px; padding: 2px; background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); }
-    .seg button { border: none; background: none; color: var(--text2); font-size: 11px; font-weight: 600; padding: 4px 9px; border-radius: 4px; cursor: pointer; }
+    .seg button { border: none; background: none; color: var(--text2); font-size: 11px; font-weight: 600; padding: 5px 10px; border-radius: 4px; cursor: pointer; }
     .seg button:hover { background: var(--bg3); }
     .seg button.active { background: var(--accent); color: #EAE6D4; }
     #discover-status { white-space: nowrap; }
-    .attribution { font-size: 10px; color: var(--text3); text-align: center; padding: 4px; flex-shrink: 0; }
+    .attribution { font-size: 10px; color: var(--text3); text-align: center; padding: 8px; flex-shrink: 0; }
 
     /* ── Zapp & Herz ── */
-    #discover-filters-zapp { display: flex; flex-direction: column; gap: 10px; padding: 10px 16px 6px; flex-shrink: 0; }
+    #discover-filters-zapp { display: flex; flex-direction: column; gap: 16px; padding: 16px 20px 6px; flex-shrink: 0; }
     .d-row button.ghost { background: none; border: 1px solid var(--border); color: var(--text2); }
     .d-row button.ghost:hover { background: var(--bg3); }
     .hd-btn {
       width: 28px; height: 28px; border-radius: var(--radius); color: var(--text3);
-      background: none; border: 1px solid var(--border); cursor: pointer;
+      background: none; border: 1px solid transparent; cursor: pointer;
       display: flex; align-items: center; justify-content: center; transition: background 0.1s, color 0.15s;
     }
     .hd-btn:hover { background: var(--bg3); color: var(--accent); }
@@ -295,7 +298,7 @@
     /* ── Volume + Status ── */
     #vol-row {
       display: flex; align-items: center; gap: 8px;
-      padding: 8px 16px; border-top: 1px solid var(--border); flex-shrink: 0;
+      padding: 12px 20px; border-top: 1px solid var(--border); flex-shrink: 0;
     }
     #status-wrap { flex: 1; display: flex; align-items: baseline; gap: 6px; min-width: 0; }
     #status { font-size: 11px; color: var(--text3); white-space: nowrap; }
@@ -340,14 +343,14 @@
     /* ── Add Form ── */
     #add-section { border-top: 1px solid var(--border); flex-shrink: 0; }
     #add-toggle {
-      width: 100%; background: none; border: none; padding: 8px 16px;
+      width: 100%; background: none; border: none; padding: 12px 20px;
       font-size: 11px; font-weight: 600; letter-spacing: 0.06em;
       color: var(--text3); cursor: pointer; text-align: left;
       display: flex; align-items: center; gap: 6px; transition: background 0.1s, color 0.1s;
     }
     #add-toggle:hover { background: var(--bg2); color: var(--text2); }
     #add-toggle .plus { font-size: 14px; line-height: 1; color: var(--accent2); }
-    #add-form { padding: 4px 16px 14px; display: none; flex-direction: column; gap: 6px; }
+    #add-form { padding: 4px 20px 16px; display: none; flex-direction: column; gap: 8px; }
     #add-form.open { display: flex; }
     .form-row { display: flex; gap: 6px; }
     #add-form input, #add-form select {
@@ -889,7 +892,7 @@
   });
 
   /* ── Collapse ── */
-  const EXPANDED_H = 560, WINDOW_W = 400;
+  const EXPANDED_H = 660, WINDOW_W = 440;
   async function resizeWindow(h) {
     try {
       const T = window.__TAURI__;
@@ -1168,15 +1171,23 @@
     });
   }
 
+  let genresOpen = false;
   function renderGenreChips() {
     const wrap = document.getElementById('genre-chips');
     wrap.innerHTML = '';
-    GENRES.forEach(g => {
+    // Zugeklappt nur die ersten Genres zeigen, das gewählte bleibt immer sichtbar.
+    const shown = GENRES.filter((g, i) => genresOpen || i < 8 || g.tag === activeDiscoverTag);
+    const more = document.createElement('button');
+    more.className = 'd-chip more';
+    more.textContent = genresOpen ? 'Weniger ▴' : 'Mehr ▾';
+    more.addEventListener('click', () => { genresOpen = !genresOpen; renderGenreChips(); });
+    shown.forEach(g => {
       const btn = document.createElement('button');
       btn.className = 'd-chip' + (g.tag === activeDiscoverTag ? ' active' : '');
       btn.textContent = g.label;
       btn.addEventListener('click', () => {
         activeDiscoverTag = g.tag;
+        genresOpen = false;
         renderGenreChips();
         const isDj = activeDiscoverTag === '__djsets__';
         document.getElementById('f-country').style.display = isDj ? 'none' : '';
@@ -1190,6 +1201,7 @@
       });
       wrap.appendChild(btn);
     });
+    wrap.appendChild(more);
   }
 
   async function loadFilters() {
@@ -1198,11 +1210,13 @@
     searchStations();
   }
 
-  async function updateCountryList() {
+  // Eigene Variable statt select.value: Die Liste wird beim Genre-Wechsel neu aufgebaut.
+let activeCountry = '', countryRun = 0;
+async function updateCountryList() {
     const cSel = document.getElementById('f-country');
-    const current = cSel.value;
-    cSel.innerHTML = '<option value="">🌍 Alle Länder</option>';
-    try {
+    const run = ++countryRun;
+    const options = [];
+  try {
       if (!activeDiscoverTag || activeDiscoverTag === '__top__') {
         // Kein Genre: alle Länder mit Gesamtanzahl
         const countries = await radioApi(`countries?hidebroken=true&order=name&limit=300`);
@@ -1210,8 +1224,7 @@
           const o = document.createElement('option');
           o.value = c.iso_3166_1;
           o.textContent = `${c.name} (${c.stationcount})`;
-          if (c.iso_3166_1 === current) o.selected = true;
-          cSel.appendChild(o);
+          options.push(o);
         });
       } else {
         // Genre aktiv: Stationen laden und Länder selbst zählen
@@ -1228,11 +1241,22 @@
             const o = document.createElement('option');
             o.value = code;
             o.textContent = `${names[code] || code} (${count})`;
-            if (code === current) o.selected = true;
-            cSel.appendChild(o);
+            options.push(o);
           });
       }
-    } catch(e) {}
+    } catch (e) { return; }
+    if (run !== countryRun) return;   // inzwischen anderes Genre gewählt
+    // Gewähltes Land auch dann behalten, wenn es im neuen Genre keine Sender hat.
+    if (activeCountry && !options.some(o => o.value === activeCountry)) {
+      const o = document.createElement('option');
+      o.value = activeCountry;
+      o.textContent = `${countryName({ countrycode: activeCountry }) || activeCountry} (0)`;
+      options.unshift(o);
+    }
+    const all = document.createElement('option');
+    all.value = ''; all.textContent = '🌍 Alle Länder';
+    cSel.replaceChildren(all, ...options);
+    cSel.value = activeCountry;
   }
 
   let discoverRun = 0;
@@ -1253,7 +1277,7 @@
       return;
     }
 
-    const country = document.getElementById('f-country').value;
+    const country = activeCountry;
     const isTop = activeDiscoverTag === '__top__';
     // Bei der Suche nach einem Namen alle Treffer zeigen, nicht nur aufstrebende o. Ä.
     const mode = network ? 'pop' : discoverMode;
@@ -1396,7 +1420,7 @@
     searchStations();
   }));
   document.getElementById('f-network').addEventListener('keydown', e => { if (e.code === 'Enter') searchStations(); });
-  document.getElementById('f-country').addEventListener('change', searchStations);
+  document.getElementById('f-country').addEventListener('change', e => { activeCountry = e.target.value; searchStations(); });
   document.getElementById('f-djgenre').addEventListener('change', searchStations);
 
   /* ── ICY Metadata Polling ── */

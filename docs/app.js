@@ -834,10 +834,12 @@ function renderGenreChips() {
   });
 }
 
+// Eigene Variable statt select.value: Die Liste wird beim Genre-Wechsel neu aufgebaut.
+let activeCountry = '', countryRun = 0;
 async function updateCountryList() {
   const cSel = $('f-country');
-  const current = cSel.value;
-  cSel.innerHTML = '<option value="">🌍 Alle Länder</option>';
+  const run = ++countryRun;
+  const options = [];
   try {
     if (!activeDiscoverTag || activeDiscoverTag === '__top__') {
       const countries = await radioApi('countries?hidebroken=true&order=name&limit=300');
@@ -845,8 +847,7 @@ async function updateCountryList() {
         const o = document.createElement('option');
         o.value = c.iso_3166_1;
         o.textContent = `${c.name} (${c.stationcount})`;
-        if (c.iso_3166_1 === current) o.selected = true;
-        cSel.appendChild(o);
+        options.push(o);
       });
     } else {
       const sts = await radioApi(`stations/search?tag=${encodeURIComponent(activeDiscoverTag)}&hidebroken=true&limit=3000`);
@@ -862,11 +863,22 @@ async function updateCountryList() {
           const o = document.createElement('option');
           o.value = code;
           o.textContent = `${names[code] || code} (${count})`;
-          if (code === current) o.selected = true;
-          cSel.appendChild(o);
+          options.push(o);
         });
     }
-  } catch (e) {}
+  } catch (e) { return; }
+  if (run !== countryRun) return;   // inzwischen anderes Genre gewählt
+  // Gewähltes Land auch dann behalten, wenn es im neuen Genre keine Sender hat.
+  if (activeCountry && !options.some(o => o.value === activeCountry)) {
+    const o = document.createElement('option');
+    o.value = activeCountry;
+    o.textContent = `${countryName({ countrycode: activeCountry }) || activeCountry} (0)`;
+    options.unshift(o);
+  }
+  const all = document.createElement('option');
+  all.value = ''; all.textContent = '🌍 Alle Länder';
+  cSel.replaceChildren(all, ...options);
+  cSel.value = activeCountry;
 }
 
 let discoverRun = 0;
@@ -887,7 +899,7 @@ async function searchStations() {
     return;
   }
 
-  const country = $('f-country').value;
+  const country = activeCountry;
   const isTop = activeDiscoverTag === '__top__';
   // Bei der Suche nach einem Namen alle Treffer zeigen, nicht nur aufstrebende o. Ä.
   const mode = network ? 'pop' : discoverMode;
@@ -1008,7 +1020,7 @@ document.querySelectorAll('#discover-mode button').forEach(b => b.addEventListen
   searchStations();
 }));
 $('f-network').addEventListener('keydown', e => { if (e.key === 'Enter') { e.target.blur(); searchStations(); } });
-$('f-country').addEventListener('change', searchStations);
+$('f-country').addEventListener('change', e => { activeCountry = e.target.value; searchStations(); });
 $('f-djgenre').addEventListener('change', searchStations);
 
 /* ============================================================
@@ -1396,7 +1408,7 @@ if ('serviceWorker' in navigator && !TAURI) {
 }
 
 /* ── Init ── */
-const APP_VERSION = '16';
+const APP_VERSION = '17';
 $('app-version').textContent = 'Version ' + APP_VERSION;
 loadData();
 renderGenreBar();
