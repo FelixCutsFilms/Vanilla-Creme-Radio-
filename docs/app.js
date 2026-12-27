@@ -67,6 +67,22 @@ const DEFAULT_STATIONS = [
   { name: 'SomaFM Beat Blender', url: 'https://ice.somafm.com/beatblender-128-mp3', genre: 'Electronic' },
   { name: 'DLF Nova',            url: 'https://st03.sslstream.dlf.de/dlf/03/128/mp3/stream.mp3', genre: 'News' },
 ];
+// MABU Beatz Radio (mabu-beatz-radio.com/streams). Die Pfade weichen teils vom
+// Kanalnamen ab (reggea, indie, hardtech) — so heißen sie auf dem Server.
+const MABU_BASE = 'https://audio.mabu-beatz-radio.com:8003/';
+const MABU_STATIONS = [
+  { name: 'MABU Beatz Techno',      url: MABU_BASE + 'techno',    genre: 'Techno' },
+  { name: 'MABU Beatz Deep Mix',    url: MABU_BASE + 'deepmix',   genre: 'Deep Mix' },
+  { name: 'MABU Beatz Tech House',  url: MABU_BASE + 'techhouse', genre: 'Tech House' },
+  { name: 'MABU Beatz House',       url: MABU_BASE + 'house',     genre: 'House' },
+  { name: 'MABU Beatz Deep House',  url: MABU_BASE + 'deephouse', genre: 'Deep House' },
+  { name: 'MABU Beatz Reggae',      url: MABU_BASE + 'reggea',    genre: 'Reggae' },
+  { name: 'MABU Beatz Dub Techno',  url: MABU_BASE + 'dub',       genre: 'Dub Techno' },
+  { name: 'MABU Beatz Hard Techno', url: MABU_BASE + 'hardtech',  genre: 'Hard Techno' },
+  { name: 'MABU Beatz Whoomp',      url: MABU_BASE + 'indie',     genre: 'Funk / Indie' },
+  { name: 'MABU Beatz Minimal',     url: MABU_BASE + 'minimal',   genre: 'Minimal' },
+  { name: 'MABU Beatz Tropical',    url: MABU_BASE + 'tropical',  genre: 'Tropical House' },
+];
 const DEFAULT_GENRES = ['Electronic','Techno','Jazz','Klassik','News','Pop','Rock','Ambient','Sonstige'];
 
 let stations = [];
@@ -94,6 +110,7 @@ function loadData() {
     stations = [...DEFAULT_STATIONS];
     genres = [...DEFAULT_GENRES];
   }
+  const added = addMabuOnce();
   stations.forEach(st => { if (st.genre && !genres.includes(st.genre)) genres.push(st.genre); });
 
   // Alte, nicht funktionierende SomaFM-Adressen früherer Versionen korrigieren.
@@ -103,9 +120,19 @@ function loadData() {
     'https://ice.somafm.com/groovesalad':          'https://ice.somafm.com/groovesalad-128-mp3',
     'https://ice.somafm.com/beatblender':          'https://ice.somafm.com/beatblender-128-mp3',
   };
-  let changed = false;
+  let changed = added;
   stations.forEach(st => { if (FIXES[st.url]) { st.url = FIXES[st.url]; changed = true; } });
   if (changed) saveData();
+}
+// Hängt die MABU-Sender genau einmal an, damit gelöschte Sender gelöscht bleiben.
+function addMabuOnce() {
+  try {
+    if (localStorage.getItem('radio_mabu_added')) return false;
+    localStorage.setItem('radio_mabu_added', '1');
+  } catch (e) { return false; }
+  const missing = MABU_STATIONS.filter(m => !stations.some(st => st.url === m.url));
+  stations.push(...missing.map(m => ({ ...m })));
+  return missing.length > 0;
 }
 function saveData() {
   try {
@@ -1008,7 +1035,7 @@ if ('serviceWorker' in navigator && !TAURI) {
 }
 
 /* ── Init ── */
-const APP_VERSION = '13';
+const APP_VERSION = '14';
 $('app-version').textContent = 'Version ' + APP_VERSION;
 loadData();
 renderGenreBar();
