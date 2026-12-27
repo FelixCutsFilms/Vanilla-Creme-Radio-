@@ -1,3 +1,5 @@
+mod stream_proxy;
+
 use futures_util::StreamExt;
 // Tray-Icon, Menüs und Fenstersteuerung gibt es nur auf dem Desktop.
 #[cfg(desktop)]
@@ -182,6 +184,12 @@ async fn fetch_icy_metadata(url: String) -> Result<String, String> {
     Err("kein Titel gefunden".to_string())
 }
 
+/// Lokale Adresse für Sender, die der Player nicht direkt abspielen kann.
+#[tauri::command]
+async fn stream_proxy_url(url: String) -> Result<String, String> {
+    stream_proxy::local_url(&url).await
+}
+
 /// Handle auf den nativen Android-Player (Kotlin: RadioPlayerPlugin).
 #[cfg(target_os = "android")]
 struct NativePlayer(tauri::plugin::PluginHandle<tauri::Wry>);
@@ -228,7 +236,7 @@ pub fn run() {
     #[cfg(target_os = "android")]
     let builder = builder.plugin(native_player_plugin());
     builder
-        .invoke_handler(tauri::generate_handler![fetch_icy_metadata, resolve_stream_url, fetch_hearthis, fetch_radio, native_player])
+        .invoke_handler(tauri::generate_handler![fetch_icy_metadata, resolve_stream_url, fetch_hearthis, fetch_radio, native_player, stream_proxy_url])
         .setup(|_app| {
             #[cfg(desktop)]
             setup_tray(_app)?;

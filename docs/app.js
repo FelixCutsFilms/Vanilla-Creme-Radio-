@@ -114,6 +114,7 @@ const PICKED_STATIONS = [
 const STATION_PACKS = [
   ['radio_mabu_added', MABU_STATIONS],
   ['radio_picks1_added', PICKED_STATIONS],
+  ['radio_minimalmix_added', [{ name: 'Minimal Mix Radio', url: 'http://orion.shoutca.st:8750/', genre: 'Minimal' }]],
 ];
 const DEFAULT_GENRES = ['Electronic','Techno','Jazz','Klassik','News','Pop','Rock','Ambient','Sonstige'];
 
@@ -307,7 +308,7 @@ function stopMetaPoll() {
 }
 
 /* ── Nativer Android-Player ── */
-let nativeCands = [], nativeIdx = 0, nativePollTimer = null, nativeWantPlay = false, nativeStartedAt = 0;
+let nativeCands = [], nativeIdx = 0, nativePollTimer = null, nativeWantPlay = false, nativeStartedAt = 0, nativeHelped = false;
 // Direkt nach play/resume meldet der Player kurz noch den alten Zustand.
 const NATIVE_GRACE_MS = 2500;
 
@@ -317,6 +318,7 @@ function nativeCall(action, payload) {
 function nativePlay(cands) {
   nativeCands = cands;
   nativeIdx = 0;
+  nativeHelped = false;
   nativeWantPlay = true;
   nativeStart();
   startNativePoll();
@@ -353,6 +355,20 @@ async function pollNative() {
     nativeStart();
   } else if (s.state === 'error' && nativeWantPlay) {
     if (nativeIdx < nativeCands.length - 1) { nativeIdx++; nativeStart(); return; }
+    if (!nativeHelped) {
+      // Letzter Versuch über den Stream-Helfer in Rust (alte Server, Playlists).
+      nativeHelped = true;
+      const cands = nativeCands;
+      nativeStartedAt = Date.now();
+      try {
+        const local = await TAURI.invoke('stream_proxy_url', { url: cands[0] });
+        if (cands !== nativeCands || !nativeWantPlay) return;
+        cands.push(local);
+        nativeIdx = cands.length - 1;
+        nativeStart();
+        return;
+      } catch (e) {}
+    }
     nativeWantPlay = false;
     playing = false;
     setStatus('error', `Fehler beim Laden (${s.error || 'unbekannt'})`);
@@ -1408,7 +1424,7 @@ if ('serviceWorker' in navigator && !TAURI) {
 }
 
 /* ── Init ── */
-const APP_VERSION = '17';
+const APP_VERSION = '18';
 $('app-version').textContent = 'Version ' + APP_VERSION;
 loadData();
 renderGenreBar();

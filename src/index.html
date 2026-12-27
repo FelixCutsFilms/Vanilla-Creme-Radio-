@@ -521,7 +521,7 @@
   let   isDjMode   = false;
 
   // Web Audio API: Compressor + EQ + Gain
-  let audioCtx, sourceNode, muteGain, audioReady = false;
+  let audioCtx, sourceNode, muteGain, analyser, audioReady = false;
   function setupAudioChain() {
     if (audioReady) return;
     try {
@@ -553,6 +553,9 @@
       muteGain.gain.value = 1;
 
       sourceNode.connect(bass);
+      // Nur zum Messen: erkennt Sender, die laufen, aber stumm bleiben.
+      analyser = audioCtx.createAnalyser();
+      sourceNode.connect(analyser);
       bass.connect(treble);
       treble.connect(compressor);
       compressor.connect(masterGain);
@@ -668,6 +671,7 @@
   const STATION_PACKS = [
     ['radio_mabu_added', MABU_STATIONS],
     ['radio_picks1_added', PICKED_STATIONS],
+    ['radio_minimalmix_added', [{ name: 'Minimal Mix Radio', url: 'http://orion.shoutca.st:8750/', genre: 'Minimal' }]],
   ];
   const DEFAULT_GENRES = ['Electronic','Techno','Jazz','Klassik','News','Pop','Rock','Ambient','Sonstige'];
 
@@ -717,6 +721,78 @@
 
   function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
+  /* ── Sender laden: erst direkt, sonst über den Stream-Helfer (Rust) ── */
+  const CONNECT_MS = 12000, SILENCE_MS = 6000;
+  const viaHelper = new Set();   // Sender, die nur über den Helfer laufen
+  let radioUrl = '', radioHelped = false, radioRun = 0, radioStartedAt = 0;
+  let radioConnecting = false;   // währenddessen meldet der Player Pausen, die keine sind
+  let radioTimer = null, silenceTimer = null;
+
+  function loadRadio(url) {
+    radioUrl = url;
+    radioHelped = false;
+    radioRun++;
+    radioStartedAt = Date.now();
+    clearRadioTimers();
+    radioConnecting = true;
+    if (viaHelper.has(url) || isPlaylist(url)) { useHelper(); return; }
+    audio.removeAttribute('crossorigin');
+    audio.src = url;
+    startRadio();
+  }
+  function clearRadioTimers() { clearTimeout(radioTimer); clearInterval(silenceTimer); }
+  function startRadio() {
+    audio.volume = parseFloat(volumeEl.value);
+    audio.play().catch(() => {});
+    ensureRadioChain();
+    radioTimer = setTimeout(() => { if (!useHelper()) radioFailed(); }, CONNECT_MS);
+  }
+  // Der Helfer holt den Stream wie ein Radioplayer. Liefert false, wenn er schon versucht wurde.
+  function useHelper() {
+    if (radioHelped || !radioUrl) return false;
+    radioHelped = true;
+    radioConnecting = true;
+    clearRadioTimers();
+    const run = radioRun;
+    setStatus('loading', 'Verbinde anders…');
+    window.__TAURI__.core.invoke('stream_proxy_url', { url: radioUrl }).then(local => {
+      if (run !== radioRun) return;   // inzwischen etwas anderes gewählt
+      audio.crossOrigin = 'anonymous';
+      audio.src = local;
+      startRadio();
+    }).catch(() => { if (run === radioRun) radioFailed(); });
+    return true;
+  }
+  function stopRadio() { clearRadioTimers(); radioRun++; radioConnecting = false; }
+  function radioFailed() {
+    stopRadio();
+    audio.pause();
+    playing = false;
+    updatePlayBtn();
+    setStatus('error', 'Sender nicht erreichbar');
+  }
+  // Verbindung mittendrin abgerissen → neu verbinden, aber nicht im Sekundentakt.
+  function radioDropped() {
+    if (Date.now() - radioStartedAt < 10000) return false;
+    setStatus('loading', 'Verbinde neu…');
+    loadRadio(radioUrl);
+    return true;
+  }
+  // Läuft laut Player, aber es kommt kein Ton an → einmal über den Helfer versuchen.
+  function watchSilence() {
+    clearInterval(silenceTimer);
+    if (radioHelped || !analyser) return;
+    const data = new Uint8Array(analyser.fftSize);
+    let silent = 0;
+    silenceTimer = setInterval(() => {
+      if (audio.paused || !audio.volume || audioCtx.state !== 'running') return;
+      analyser.getByteTimeDomainData(data);
+      if (data.some(v => v !== 128)) { clearInterval(silenceTimer); return; }
+      silent += 500;
+      if (silent >= SILENCE_MS) { clearInterval(silenceTimer); useHelper(); }
+    }, 500);
+  }
+
   /* ── Playback ── */
   function selectStation(i) {
     cancelZapp();
@@ -733,12 +809,9 @@
     nowGenreEl.textContent = s.genre || '';
     onStationChanged();
     currentUrl = s.url;
-    audio.src = s.url;
-    audio.volume = parseFloat(volumeEl.value);
-    audio.play();
-    ensureRadioChain();
     playing = true;
     setStatus('loading', 'Verbinde…');
+    loadRadio(s.url);
     updatePlayBtn();
     saveLastPlayed(i);
     renderMyList();
@@ -758,12 +831,9 @@
     setScrollingText(nowPlaying, name);
     nowGenreEl.textContent = tag || '';
     onStationChanged();
-    audio.src = url;
-    audio.volume = parseFloat(volumeEl.value);
-    audio.play().catch(() => {});
-    ensureRadioChain();
     playing = true;
     setStatus('loading', 'Verbinde…');
+    loadRadio(url);
     updatePlayBtn();
     renderMyList();
   }
@@ -772,12 +842,30 @@
   function updatePlayBtn() { playIcon.innerHTML = playing ? PAUSE_SVG : PLAY_SVG; }
 
   audio.addEventListener('playing', () => {
+    if (isDjMode) return;
+    clearTimeout(radioTimer);
+    radioConnecting = false;
+    if (radioHelped) viaHelper.add(radioUrl);
+    playing = true;
+    updatePlayBtn();
     setStatus('playing', '● Live');
-    startMetaPoll(audio.src);
+    watchSilence();
+    startMetaPoll(radioUrl);
   });
   audio.addEventListener('waiting', () => { if (!isDjMode) setStatus('loading', 'Puffert…'); });
-  audio.addEventListener('error',   () => { if (!isDjMode) setStatus('error',   'Fehler beim Laden'); });
-  audio.addEventListener('pause',   () => { if (!isDjMode) { playing = false; updatePlayBtn(); setStatus('', 'Pausiert'); stopMetaPoll(); } });
+  audio.addEventListener('error',   () => {
+    if (isDjMode || !currentUrl || !(playing || radioConnecting)) return;
+    const dropped = !radioConnecting;
+    if (dropped && radioDropped()) return;
+    if (!useHelper()) radioFailed();
+  });
+  audio.addEventListener('ended', () => {
+    if (isDjMode || !currentUrl) return;
+    // Feste Länge = gespeichertes DJ-Set, das ist einfach zu Ende.
+    if (isFinite(audio.duration)) { stopPlayback(); return; }
+    if (!radioDropped()) radioFailed();
+  });
+  audio.addEventListener('pause',   () => { if (!isDjMode && !radioConnecting && !audio.error && !audio.ended) { playing = false; updatePlayBtn(); setStatus('', 'Pausiert'); stopMetaPoll(); } });
 
   audioDj.addEventListener('playing', () => { if (isDjMode) setStatus('playing', currentDjIsLive ? '● Live' : '▶ Läuft'); });
   audioDj.addEventListener('waiting', () => { if (isDjMode) setStatus('loading', 'Puffert…'); });
@@ -826,6 +914,7 @@
   function stopPlayback() {
     zappPending = false;
     clearTimeout(zappTimer);
+    stopRadio();
     if (isDjMode) {
       audioDj.pause();
     } else {
@@ -844,16 +933,13 @@
       audioDj.volume = parseFloat(volumeEl.value);
       audioDj.play().catch(() => {});
     } else {
-      if (!audio.src || audio.paused) {
-        audio.src = currentUrl;
-        audio.volume = parseFloat(volumeEl.value);
-      }
-      audio.play().catch(() => {});
-      ensureRadioChain();
+      playing = true;
+      setStatus('loading', 'Verbinde…');
+      loadRadio(currentUrl);
     }
     playing = true;
     updatePlayBtn();
-    setStatus('loading', 'Verbinde…');
+    if (isDjMode) setStatus('loading', 'Verbinde…');
   }
 
   function togglePlay() {
@@ -1069,7 +1155,7 @@
       // Remove
       rmBtn.addEventListener('click', e => {
         e.stopPropagation();
-        if (s.idx === currentIdx) { audio.pause(); audio.src=''; playing=false; currentIdx=-1; currentUrl=''; currentStreamUrl=''; currentName=''; setScrollingText(nowPlaying, 'Kein Sender'); nowGenreEl.textContent=''; setStatus('','–'); updatePlayBtn(); }
+        if (s.idx === currentIdx) { stopRadio(); audio.pause(); audio.src=''; playing=false; currentIdx=-1; currentUrl=''; currentStreamUrl=''; currentName=''; setScrollingText(nowPlaying, 'Kein Sender'); nowGenreEl.textContent=''; setStatus('','–'); updatePlayBtn(); }
         else if (s.idx < currentIdx) currentIdx--;
         stations.splice(s.idx, 1); saveData(); renderGenreBar(); renderMyList();
       });
@@ -1351,6 +1437,7 @@ async function updateCountryList() {
           if (muteGain) muteGain.gain.setValueAtTime(0, audioCtx?.currentTime ?? 0);
           audio.pause();
           cancelZapp();
+          stopRadio();
           currentMeta = null;
           currentName = r.title || r.user?.username || '–';
           isDjMode = true;
@@ -1453,8 +1540,8 @@ async function updateCountryList() {
   /* ── Tray Events ── */
   if (window.__TAURI__?.event) {
     const { listen } = window.__TAURI__.event;
-    listen('tray-play',   () => { if (currentIdx === -1 && stations.length > 0) selectStation(0); else { audio.play(); playing = true; updatePlayBtn(); }});
-    listen('tray-pause',  () => { audio.pause(); playing = false; updatePlayBtn(); });
+    listen('tray-play',   () => { if (currentIdx === -1 && stations.length > 0) selectStation(0); else startPlayback(); });
+    listen('tray-pause',  stopPlayback);
     listen('tray-next',   nextStation);
     listen('tray-volume', e  => { const v = parseFloat(e.payload); audio.volume = v; volumeEl.value = v; });
   }
