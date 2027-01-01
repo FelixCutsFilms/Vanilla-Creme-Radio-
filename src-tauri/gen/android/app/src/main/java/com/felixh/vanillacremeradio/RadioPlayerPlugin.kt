@@ -157,8 +157,11 @@ class RadioPlayerPlugin(private val activity: Activity) : Plugin(activity) {
   fun setVolume(invoke: Invoke) {
     val args = invoke.parseArgs(VolumeArgs::class.java)
     activity.runOnUiThread {
-      controller?.setVolume(args.volume)
-      invoke.resolve()
+      // Beim App-Start ist der Player evtl. noch nicht verbunden, dann darauf warten.
+      withController { c ->
+        c?.setVolume(args.volume)
+        invoke.resolve()
+      }
     }
   }
 

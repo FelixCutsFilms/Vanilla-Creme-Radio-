@@ -45,7 +45,9 @@ class SoundEnhancer {
 
     try {
       val le = LoudnessEnhancer(audioSessionId)
-      le.setTargetGain(if (level >= 2) 250 else 100)
+      // Der Equalizer senkt den Pegel ab, um nicht zu übersteuern. Das hier holt ihn
+      // zurück und legt noch etwas drauf; Spitzen begrenzt der Effekt selbst.
+      le.setTargetGain(if (level >= 2) 900 else 600)
       le.setEnabled(true)
       loudness = le
     } catch (e: Exception) {

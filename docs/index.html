@@ -99,7 +99,12 @@
   <div class="sheet-backdrop" id="backdrop"></div>
 
   <div class="sheet" id="add-sheet">
-    <div class="sheet-grip"></div>
+    <div class="sheet-head">
+      <div class="sheet-grip"></div>
+      <button type="button" class="sheet-close" aria-label="Minimieren" title="Minimieren">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+    </div>
     <h2 id="add-title">Sender hinzufügen</h2>
     <form id="add-form" autocomplete="off">
       <div class="field">
@@ -130,7 +135,12 @@
 
   <!-- ── Now Playing Sheet ── -->
   <div class="sheet" id="now-sheet">
-    <div class="sheet-grip"></div>
+    <div class="sheet-head">
+      <div class="sheet-grip"></div>
+      <button type="button" class="sheet-close" aria-label="Minimieren" title="Minimieren">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+    </div>
     <img class="np-sheet-art" id="np-art" src="icons/icon-512.png" alt="" />
     <div class="np-sheet-title" id="np-sheet-title">Kein Sender</div>
     <div class="np-sheet-genre" id="np-sheet-genre"></div>

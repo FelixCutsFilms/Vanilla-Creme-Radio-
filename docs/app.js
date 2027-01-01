@@ -553,6 +553,7 @@ $('np-play').addEventListener('click', togglePlay);
 $('np-prev').addEventListener('click', prevStation);
 $('np-next').addEventListener('click', nextStation);
 volumeEl.addEventListener('input', () => {
+  try { localStorage.setItem('volume', volumeEl.value); } catch (e) {}
   if (NATIVE) nativeCall('setVolume', { volume: parseFloat(volumeEl.value) }).catch(() => {});
   else applyVolume();
 });
@@ -675,13 +676,55 @@ const backdrop = $('backdrop');
 const addSheet = $('add-sheet');
 const nowSheet = $('now-sheet');
 
-function openSheet(sheet) { backdrop.classList.add('on'); sheet.classList.add('on'); }
-function closeSheets() {
+function openSheet(sheet) {
+  if (!sheet.classList.contains('on')) {
+    // Eigener Verlaufseintrag: So schließt die Zurück-Taste das Fenster statt die App.
+    if (!(history.state && history.state.sheet)) history.pushState({ sheet: true }, '');
+    sheet.scrollTop = 0;
+  }
+  backdrop.classList.add('on');
+  sheet.classList.add('on');
+}
+function closeSheets(fromBack) {
+  if (fromBack !== true && history.state && history.state.sheet) history.back();
   backdrop.classList.remove('on');
   addSheet.classList.remove('on');
   nowSheet.classList.remove('on');
 }
 backdrop.addEventListener('click', closeSheets);
+window.addEventListener('popstate', () => closeSheets(true));
+document.querySelectorAll('.sheet-close').forEach(b => b.addEventListener('click', closeSheets));
+
+// Nach unten wischen minimiert, sofern das Fenster ganz nach oben gescrollt ist.
+[addSheet, nowSheet].forEach(sheet => {
+  let startY = null, startX = 0, dy = 0;
+  sheet.addEventListener('touchstart', e => {
+    const free = sheet.scrollTop <= 0 || e.target.closest('.sheet-head');
+    startY = free && e.touches.length === 1 && !e.target.closest('input, select') ? e.touches[0].clientY : null;
+    startX = e.touches[0].clientX;
+    dy = 0;
+  }, { passive: true });
+  sheet.addEventListener('touchmove', e => {
+    if (startY === null) return;
+    dy = e.touches[0].clientY - startY;
+    if (!sheet.classList.contains('dragging')) {
+      if (dy < -6 || Math.abs(e.touches[0].clientX - startX) > Math.abs(dy) + 6) { startY = null; return; }
+      if (dy < 8) return;
+      sheet.classList.add('dragging');
+    }
+    e.preventDefault();
+    sheet.style.transform = `translateY(${Math.max(0, dy)}px)`;
+  }, { passive: false });
+  const end = () => {
+    if (!sheet.classList.contains('dragging')) return;
+    sheet.classList.remove('dragging');
+    sheet.style.transform = '';
+    startY = null;
+    if (dy > 90) closeSheets();
+  };
+  sheet.addEventListener('touchend', end);
+  sheet.addEventListener('touchcancel', () => { dy = 0; end(); });
+});
 
 function fillGenreSelect(sel, selected) {
   sel.innerHTML = '';
@@ -1426,7 +1469,7 @@ if ('serviceWorker' in navigator && !TAURI) {
 }
 
 /* ── Init ── */
-const APP_VERSION = '20';
+const APP_VERSION = '21';
 $('app-version').textContent = 'Version ' + APP_VERSION;
 loadData();
 renderGenreBar();
@@ -1470,6 +1513,11 @@ if (NATIVE) {
   document.querySelectorAll('#sound-seg button').forEach(b =>
     b.addEventListener('click', () => setSoundLevel(parseInt(b.dataset.level))));
   setSoundLevel(loadSoundLevel());
+  // Regler und Player gleichziehen; ohne gespeicherten Wert volle Lautstärke.
+  let volume = null;
+  try { volume = localStorage.getItem('volume'); } catch (e) {}
+  volumeEl.value = volume ?? 1;
+  nativeCall('setVolume', { volume: parseFloat(volumeEl.value) }).catch(() => {});
 }
 renderGenreChips();
 updateCountryList().then(searchStations);
