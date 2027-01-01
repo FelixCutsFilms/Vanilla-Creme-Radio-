@@ -123,6 +123,7 @@ class RadioPlayerPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun pause(invoke: Invoke) {
     activity.runOnUiThread {
+      PlaybackService.pausedInApp = true
       controller?.pause()
       invoke.resolve()
     }
@@ -179,7 +180,8 @@ class RadioPlayerPlugin(private val activity: Activity) : Plugin(activity) {
         c == null -> "idle"
         c.isPlaying -> "playing"
         c.playbackState == Player.STATE_IDLE && PlaybackService.lastError.isNotEmpty() -> "error"
-        c.playbackState == Player.STATE_ENDED -> "ended"
+        // Live-Sender verbindet der Dienst selbst neu; hier bleibt nur das Ende eines DJ-Sets.
+        c.playbackState == Player.STATE_ENDED -> if (PlaybackService.isLive) "buffering" else "finished"
         c.playWhenReady && c.mediaItemCount > 0 -> "buffering"
         c.mediaItemCount > 0 -> "paused"
         else -> "idle"
@@ -187,6 +189,7 @@ class RadioPlayerPlugin(private val activity: Activity) : Plugin(activity) {
       result.put("state", state)
       result.put("title", PlaybackService.icyTitle)
       result.put("error", PlaybackService.lastError)
+      result.put("lastEvent", PlaybackService.lastEvent(activity))
       result.put("url", c?.currentMediaItem?.localConfiguration?.uri?.toString() ?: "")
       invoke.resolve(result)
     }

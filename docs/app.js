@@ -340,6 +340,7 @@ async function pollNative() {
   let s;
   try { s = await nativeCall('status'); } catch (e) { return; }
   if (!s) return;
+  $('last-event').textContent = s.lastEvent ? 'Zuletzt: ' + s.lastEvent : '';
   if (s.state === 'playing') {
     playing = true;
     currentTrack = s.title || '';
@@ -350,9 +351,10 @@ async function pollNative() {
     setStatus('loading', 'Puffert…');
   } else if (Date.now() - nativeStartedAt < NATIVE_GRACE_MS) {
     // Schonfrist: Zustand ist noch nicht aktuell.
-  } else if (s.state === 'ended' && nativeWantPlay) {
-    // Server hat die Verbindung beendet — Live-Radio einfach neu verbinden.
-    nativeStart();
+  } else if (s.state === 'finished') {
+    nativeWantPlay = false;
+    playing = false;
+    setStatus('', 'Zu Ende');
   } else if (s.state === 'error' && nativeWantPlay) {
     if (nativeIdx < nativeCands.length - 1) { nativeIdx++; nativeStart(); return; }
     if (!nativeHelped) {
@@ -1424,7 +1426,7 @@ if ('serviceWorker' in navigator && !TAURI) {
 }
 
 /* ── Init ── */
-const APP_VERSION = '19';
+const APP_VERSION = '20';
 $('app-version').textContent = 'Version ' + APP_VERSION;
 loadData();
 renderGenreBar();
